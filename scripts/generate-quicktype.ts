@@ -73,7 +73,7 @@ async function generateFromTypeScript(
     lang: targetLang,
     rendererOptions: {
       'just-types': 'true',
-      'single-line-objects': 'true',
+      'package': 'com.example.model',
     },
   });
 
