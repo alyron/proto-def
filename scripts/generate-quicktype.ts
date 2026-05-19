@@ -1,4 +1,4 @@
-import { quicktype, InputData, JSONSchemaInput } from 'quicktype-core';
+import { quicktype, InputData, JSONSchemaInput, type LanguageName } from 'quicktype-core';
 import { schemaForTypeScriptSources } from 'quicktype-typescript-input';
 import fs from 'fs-extra';
 import path from 'path';
@@ -13,7 +13,7 @@ interface SchemaConfig {
   file: string;
 }
 
-const targetLanguages = {
+const targetLanguages: Record<string, LanguageName> = {
   'go': 'go',
   'java': 'java',
   'swift': 'swift',
@@ -60,7 +60,7 @@ async function scanTypesDirectory(): Promise<SchemaConfig[]> {
 async function generateFromTypeScript(
   typeName: string,
   tsFile: string,
-  targetLang: string,
+  targetLang: LanguageName,
   outputDir: string
 ): Promise<void> {
   const schema = schemaForTypeScriptSources([tsFile]);
@@ -127,6 +127,7 @@ function getFileExtension(lang: string): string {
     'kotlin': 'kt',
     'rust': 'rs',
     'csharp': 'cs',
+    'cs': 'cs',
     'python': 'py',
     'ruby': 'rb',
     'dart': 'dart',
@@ -163,13 +164,13 @@ async function main(): Promise<void> {
     if (target === 'all') {
       for (const [langName, langId] of Object.entries(targetLanguages)) {
         try {
-          await generateFromTypeScript(schema.name, tsFile, langId, outputDir);
+          await generateFromTypeScript(schema.name, tsFile, langId as LanguageName, outputDir);
         } catch (error) {
           console.error(`Error generating ${langName} for ${schema.name}:`, error);
         }
       }
-    } else if (targetLanguages[target as keyof typeof targetLanguages]) {
-      const langId = targetLanguages[target as keyof typeof targetLanguages];
+    } else if (targetLanguages[target]) {
+      const langId = targetLanguages[target];
       try {
         await generateFromTypeScript(schema.name, tsFile, langId, outputDir);
       } catch (error) {
