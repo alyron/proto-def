@@ -8,7 +8,11 @@ const rootDir = process.cwd();
 function toPascalCase(str: string): string {
   return str
     .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .map(word =>
+      word === word.toUpperCase()
+        ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+        : word.charAt(0).toUpperCase() + word.slice(1)
+    )
     .join('');
 }
 
@@ -349,6 +353,30 @@ async function generateMultiFile(
 
   const ext = { typescript: 'ts', go: 'go' }[lang] || 'txt';
   await fs.ensureDir(outputDir);
+
+  if (lang === 'typescript') {
+    const allTypeNames = new Set([
+      ...allMessages.map(m => m.name),
+      ...allEnums.map(e => toPascalCase(e.name)),
+    ]);
+
+    const deps = new Map<string, string[]>();
+    for (const msg of allMessages) {
+      const refs = [...new Set(
+        Object.values(msg.fields).map(f => f.type).filter(t => allTypeNames.has(t))
+      )].sort();
+      if (refs.length > 0) deps.set(msg.name, refs);
+    }
+
+    for (const block of blocks) {
+      if (CATALOG_WRAPPER_NAMES.has(block.name)) continue;
+      const imports = deps.get(block.name);
+      if (imports) {
+        const importLines = imports.map(t => `import { ${t} } from './${t}';`).join('\n');
+        block.content = importLines + '\n\n' + block.content;
+      }
+    }
+  }
 
   for (const block of blocks) {
     if (CATALOG_WRAPPER_NAMES.has(block.name)) continue;
