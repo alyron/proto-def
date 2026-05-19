@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package user.v1;
+
+option java_package = "com.example.user";
+option java_multiple_files = true;
+
+message Address {
+    string street = 1;
+    string city = 2;
+    string state = 3;
+    string zip_code = 4;
+    string country = 5;
+    int64 id = 6;
+}
+
+message User {
+    string id = 1;
+    string username = 2;
+    string email = 3;
+    string first_name = 4;
+    string last_name = 5;
+    int32 age = 6;
+    string phone = 7;
+    Address address = 8;
+    UserRole role = 9;
+    bool is_active = 10;
+    string created_at = 11;
+    string updated_at = 12;
+}
+
+enum UserRole {
+    USER_ROLE_UNSPECIFIED = 0;
+    USER_ROLE_USER = 1;
+    USER_ROLE_ADMIN = 2;
+    USER_ROLE_MODERATOR = 3;
+}
+
+message CreateUserRequest {
+    string username = 1;
+    string email = 2;
+    string first_name = 3;
+    string last_name = 4;
+    int32 age = 5;
+    string phone = 6;
+    Address address = 7;
+    UserRole role = 8;
+    bool is_active = 9;
+}
+
+message UpdateUserRequest {
+    optional string username = 1;
+    optional string email = 2;
+    optional string first_name = 3;
+    optional string last_name = 4;
+    optional int32 age = 5;
+    optional string phone = 6;
+    optional Address address = 7;
+    optional UserRole role = 8;
+    optional bool is_active = 9;
+}

@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package product.v1;
+
+option java_package = "com.example.product";
+option java_multiple_files = true;
+
+message Dimensions {
+  double width = 1;
+  double height = 2;
+  double depth = 3;
+}
+
+message Product {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  double price = 4;
+  string currency = 5;
+  ProductCategory category = 6;
+  repeated string tags = 7;
+  int32 stock = 8;
+  string sku = 9;
+  optional double weight = 10;
+  optional Dimensions dimensions = 11;
+  repeated string images = 12;
+  bool is_available = 13;
+  string created_at = 14;
+  string updated_at = 15;
+}
+
+enum ProductCategory {
+  PRODUCT_CATEGORY_UNSPECIFIED = 0;
+  PRODUCT_CATEGORY_ELECTRONICS = 1;
+  PRODUCT_CATEGORY_CLOTHING = 2;
+  PRODUCT_CATEGORY_BOOKS = 3;
+  PRODUCT_CATEGORY_FOOD = 4;
+  PRODUCT_CATEGORY_OTHER = 5;
+}
+
+message CreateProductRequest {
+  string name = 1;
+  string description = 2;
+  double price = 3;
+  string currency = 4;
+  ProductCategory category = 5;
+  repeated string tags = 6;
+  int32 stock = 7;
+  string sku = 8;
+  optional double weight = 9;
+  optional Dimensions dimensions = 10;
+  repeated string images = 11;
+  bool is_available = 12;
+}
+
+message UpdateProductRequest {
+  optional string name = 1;
+  optional string description = 2;
+  optional double price = 3;
+  optional string currency = 4;
+  optional ProductCategory category = 5;
+  repeated string tags = 6;
+  optional int32 stock = 7;
+  optional string sku = 8;
+  optional double weight = 9;
+  optional Dimensions dimensions = 10;
+  repeated string images = 11;
+  optional bool is_available = 12;
+}

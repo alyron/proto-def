@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package order.v1;
+
+option java_package = "com.example.order";
+option java_multiple_files = true;
+
+message OrderItem {
+  string product_id = 1;
+  string product_name = 2;
+  int32 quantity = 3;
+  double unit_price = 4;
+  double total_price = 5;
+}
+
+message ShippingAddress {
+  string street = 1;
+  string city = 2;
+  string state = 3;
+  string zip_code = 4;
+  string country = 5;
+}
+
+message Order {
+  string id = 1;
+  string user_id = 2;
+  repeated OrderItem items = 3;
+  double subtotal = 4;
+  double tax = 5;
+  double shipping_cost = 6;
+  double total_amount = 7;
+  string currency = 8;
+  OrderStatus status = 9;
+  ShippingAddress shipping_address = 10;
+  PaymentMethod payment_method = 11;
+  optional string notes = 12;
+  string created_at = 13;
+  string updated_at = 14;
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PENDING = 1;
+  ORDER_STATUS_CONFIRMED = 2;
+  ORDER_STATUS_PROCESSING = 3;
+  ORDER_STATUS_SHIPPED = 4;
+  ORDER_STATUS_DELIVERED = 5;
+  ORDER_STATUS_CANCELLED = 6;
+  ORDER_STATUS_REFUNDED = 7;
+}
+
+enum PaymentMethod {
+  PAYMENT_METHOD_UNSPECIFIED = 0;
+  PAYMENT_METHOD_CREDIT_CARD = 1;
+  PAYMENT_METHOD_DEBIT_CARD = 2;
+  PAYMENT_METHOD_PAYPAL = 3;
+  PAYMENT_METHOD_BANK_TRANSFER = 4;
+}
+
+message CreateOrderRequest {
+  string user_id = 1;
+  repeated OrderItem items = 2;
+  double subtotal = 3;
+  double tax = 4;
+  double shipping_cost = 5;
+  double total_amount = 6;
+  string currency = 7;
+  OrderStatus status = 8;
+  ShippingAddress shipping_address = 9;
+  PaymentMethod payment_method = 10;
+  optional string notes = 11;
+}
+
+message UpdateOrderStatusRequest {
+  OrderStatus status = 1;
+}
