@@ -12,6 +12,13 @@ function toPascalCase(str: string): string {
     .join('');
 }
 
+function toSnakeCase(str: string): string {
+  return str
+    .replace(/([A-Z])/g, '_$1')
+    .toLowerCase()
+    .replace(/^_/, '');
+}
+
 function protoTypeToJsonSchemaType(type: string): string {
   const typeMap: Record<string, string> = {
     'string': 'string',
@@ -43,6 +50,11 @@ interface EnumDef {
   values: Record<string, number>;
 }
 
+interface TypeBlock {
+  name: string;
+  content: string;
+}
+
 function parseProtoFile(file: string): { messages: MessageDef[]; enums: EnumDef[] } {
   const content = fs.readFileSync(file, 'utf-8');
   const root = protobuf.parse(content, { keepCase: false }).root;
@@ -72,7 +84,7 @@ function parseProtoFile(file: string): { messages: MessageDef[]; enums: EnumDef[
   return { messages, enums };
 }
 
-function generateFullJsonSchema(msg: MessageDef, enums: EnumDef[], allMessages: MessageDef[]): object {
+function generateFullJsonSchema(msg: MessageDef, enums: EnumDef[], allMessages: MessageDef[]): Record<string, unknown> {
   const definitions: Record<string, any> = {};
 
   for (const enumDef of enums) {
@@ -174,6 +186,50 @@ function applyInt32Replacements(content: string, int32Fields: string[]): string 
   return result;
 }
 
+function splitTsBlocks(content: string): TypeBlock[] {
+  const blocks: TypeBlock[] = [];
+  const regex = /^export (interface|enum) (\w+)/gm;
+  let match: RegExpExecArray | null;
+  const positions: { name: string; start: number }[] = [];
+
+  while ((match = regex.exec(content)) !== null) {
+    positions.push({ name: match[2], start: match.index });
+  }
+
+  for (let i = 0; i < positions.length; i++) {
+    const start = positions[i].start;
+    const end = i < positions.length - 1 ? positions[i + 1].start : content.length;
+    blocks.push({ name: positions[i].name, content: content.slice(start, end).trim() });
+  }
+
+  return blocks;
+}
+
+function splitGoBlocks(content: string): TypeBlock[] {
+  const blocks: TypeBlock[] = [];
+  const regex = /^type (\w+) (struct|string|int|float64|bool)/gm;
+  let match: RegExpExecArray | null;
+  const positions: { name: string; start: number }[] = [];
+
+  while ((match = regex.exec(content)) !== null) {
+    positions.push({ name: match[1], start: match.index });
+  }
+
+  for (let i = 0; i < positions.length; i++) {
+    const start = positions[i].start;
+    const end = i < positions.length - 1 ? positions[i + 1].start : content.length;
+    blocks.push({ name: positions[i].name, content: content.slice(start, end).trim() });
+  }
+
+  return blocks;
+}
+
+function splitTypeBlocks(content: string, lang: string): TypeBlock[] {
+  if (lang === 'typescript') return splitTsBlocks(content);
+  if (lang === 'go') return splitGoBlocks(content);
+  return [];
+}
+
 async function generateJavaCode(schema: any, outputDir: string, fileName: string): Promise<void> {
   const schemaInput = new JSONSchemaInput(undefined);
   await schemaInput.addSource({ name: fileName, schema: JSON.stringify(schema) });
@@ -238,13 +294,34 @@ function splitJavaBlocks(content: string): Map<string, string> {
 }
 
 async function generateCode(schema: object, lang: string, outputDir: string, fileName: string): Promise<void> {
-  if (lang === 'java') {
-    await generateJavaCode(schema, outputDir, fileName);
-    return;
-  }
+  await generateJavaCode(schema, outputDir, fileName);
+}
+
+async function generateAllTypesCode(
+  allMessages: MessageDef[],
+  allEnums: EnumDef[],
+  lang: string,
+): Promise<string> {
+  const baseSchema = generateFullJsonSchema(allMessages[0], allEnums, allMessages);
+
+  const allTypeNames = [
+    ...allMessages.map(m => m.name),
+    ...allEnums.map(e => toPascalCase(e.name)),
+  ];
+
+  const catalogSchema: Record<string, unknown> = {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    title: 'AllTypesCatalog',
+    type: 'object',
+    properties: Object.fromEntries(
+      allTypeNames.filter(n => (baseSchema.definitions as Record<string, unknown>)?.[n])
+        .map(n => [n, { $ref: `#/definitions/${n}` }])
+    ),
+    definitions: baseSchema.definitions,
+  };
 
   const schemaInput = new JSONSchemaInput(undefined);
-  await schemaInput.addSource({ name: fileName, schema: JSON.stringify(schema) });
+  await schemaInput.addSource({ name: 'models', schema: JSON.stringify(catalogSchema) });
 
   const inputData = new InputData();
   inputData.addInput(schemaInput);
@@ -255,12 +332,32 @@ async function generateCode(schema: object, lang: string, outputDir: string, fil
     rendererOptions: { 'just-types': 'true' },
   });
 
+  return result.lines.join('\n');
+}
+
+// 排除 quicktype 生成的 catalog wrapper 类型
+const CATALOG_WRAPPER_NAMES = new Set(['Models', 'ModelsClass']);
+
+async function generateMultiFile(
+  allMessages: MessageDef[],
+  allEnums: EnumDef[],
+  lang: string,
+  outputDir: string,
+): Promise<void> {
+  const content = await generateAllTypesCode(allMessages, allEnums, lang);
+  const blocks = splitTypeBlocks(content, lang);
+
+  const ext = { typescript: 'ts', go: 'go' }[lang] || 'txt';
   await fs.ensureDir(outputDir);
 
-  const ext = { typescript: 'ts', go: 'go', kotlin: 'kt', swift: 'swift' }[lang] || 'txt';
-  const filePath = path.join(outputDir, `${toPascalCase(fileName)}.${ext}`);
-  await fs.writeFile(filePath, result.lines.join('\n'), 'utf-8');
-  console.log(`Generated: ${filePath}`);
+  for (const block of blocks) {
+    if (CATALOG_WRAPPER_NAMES.has(block.name)) continue;
+
+    const fileName = lang === 'go' ? toSnakeCase(block.name) : block.name;
+    const filePath = path.join(outputDir, `${fileName}.${ext}`);
+    await fs.writeFile(filePath, block.content, 'utf-8');
+    console.log(`Generated: ${filePath}`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -298,10 +395,14 @@ async function main(): Promise<void> {
     console.log(`\n${lang.toUpperCase()}:`);
     const langDir = path.join(outputDir, `pojo-${lang}`);
 
-    for (const msg of allMessages) {
-      const schema = generateFullJsonSchema(msg, allEnums, allMessages);
-      await generateCode(schema, lang, langDir, msg.name);
-    }
+if (lang === 'java') {
+        for (const msg of allMessages) {
+          const schema = generateFullJsonSchema(msg, allEnums, allMessages);
+          await generateCode(schema, lang, langDir, msg.name);
+        }
+      } else {
+        await generateMultiFile(allMessages, allEnums, lang, langDir);
+      }
   }
 
   console.log('\nCode generation completed!');
