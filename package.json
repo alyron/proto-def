@@ -1,0 +1,28 @@
+{
+  "name": "typescript-schema-demo",
+  "version": "1.0.0",
+  "description": "TypeScript 作为唯一 Schema 的跨平台代码生成方案（Quicktype 版）",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "generate:quicktype": "tsx scripts/generate-quicktype.ts",
+    "generate:quicktype:all": "tsx scripts/generate-quicktype.ts --target=all",
+    "generate:quicktype:go": "tsx scripts/generate-quicktype.ts --target=go",
+    "generate:quicktype:java": "tsx scripts/generate-quicktype.ts --target=java",
+    "generate:quicktype:swift": "tsx scripts/generate-quicktype.ts --target=swift",
+    "generate:quicktype:kotlin": "tsx scripts/generate-quicktype.ts --target=kotlin",
+    "demo": "tsx src/demo-quicktype.ts"
+  },
+  "dependencies": {
+    "commander": "^11.0.0",
+    "fs-extra": "^11.1.0",
+    "quicktype-core": "^23.2.6",
+    "quicktype-typescript-input": "^23.2.6"
+  },
+  "devDependencies": {
+    "@types/fs-extra": "^11.1.0",
+    "@types/node": "^20.10.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.0"
+  }
+}
