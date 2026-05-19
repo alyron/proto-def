@@ -1,115 +1,149 @@
-# TypeScript Schema 跨平台代码生成方案
+# Proto → Code 多语言代码生成
 
-使用 [quicktype](https://github.com/glideapps/quicktype) 从纯 TypeScript 接口定义生成多语言代码。
+以 **Proto 文件为单一数据源**，经由 **JSON Schema** 中间表示，一键生成 Java、TypeScript、Go 的强类型 POJO。
 
-## 核心理念
+## 工作流
 
-> **写一次定义，生成到各种平台**
-
-- 纯 TypeScript 接口定义，无装饰器、无注解
-- 自动生成 Go、Java、Swift、Kotlin 等 12+ 种语言代码
-- 自动扫描类型，无需手动注册
+```
+Proto 文件 (.proto)
+       │
+       │  protobufjs 解析
+       ▼
+JSON Schema (Draft-07)
+       │
+       │  quicktype-core 生成
+       ▼
+Java / TypeScript / Go POJO
+```
 
 ## 项目结构
 
 ```
 protoDef/
-├── src/types/              # TypeScript 接口定义
-│   ├── user.ts
-│   ├── product.ts
-│   ├── order.ts
-│   └── index.ts
+├── proto/                  # 【唯一数据源】Proto 定义
+│   ├── user.proto
+│   ├── product.proto
+│   └── order.proto
 ├── scripts/
-│   └── generate-quicktype.ts
+│   └── generate.ts         # 生成入口
+├── gen/                    # 生成输出（不提交 Git）
+│   ├── json-schema/        #   中间产物 JSON Schema
+│   ├── pojo-java/          #   Java POJO
+│   ├── pojo-typescript/    #   TypeScript 类型定义
+│   └── pojo-go/            #   Go struct
 ├── package.json
 └── tsconfig.json
 ```
 
 ## 快速开始
 
-### 1. 安装依赖
+### 安装
 
 ```bash
 npm install
 ```
 
-### 2. 定义 TypeScript 接口
+### 生成代码
 
-在 `src/types/` 目录下创建接口文件：
+```bash
+npm run generate
+```
 
-```typescript
-// src/types/user.ts
-export interface User {
-  id: string;
-  username: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  age?: number;
-  role: 'user' | 'admin' | 'moderator';
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
+一次性完成整个流程：解析 proto → 生成 JSON Schema → 生成 Java/TS/Go 代码。
+
+## Proto 类型映射
+
+| Proto 类型 | JSON Schema | Java 生成 |
+|-----------|-------------|-----------|
+| `string` | `string` | `String` |
+| `int32` | `integer` (format: int32) | **`int`** |
+| `int64` | `integer` (format: int64) | `long` |
+| `double` / `float` | `number` | `double` |
+| `bool` | `boolean` | `boolean` |
+| `bytes` | `string` | `String` |
+| 枚举 | `string` + `enum[]` | `enum` |
+| 嵌套 message | `$ref` | 引用类型 |
+
+### int32 → int 修正
+
+quicktype 默认将 `integer` 映射为 Java `long`。本工具会在生成后做后处理，将 `format: int32` 的字段替换为 `int`：
+
+```java
+// OrderItem.java  — quantity 字段为 proto int32
+private int quantity;               // ✓ int 而非 long
+public int getQuantity() { ... }
+public void setQuantity(int value) { ... }
+```
+
+## 添加新的 Proto 类型
+
+1. 在 `proto/` 目录下创建新的 `.proto` 文件
+2. 按标准 proto3 语法定义 message 和 enum
+3. 运行 `npm run generate`
+
+脚本会自动扫描 `proto/` 目录下所有文件，解析其中的 message 和 enum，无需手动注册。
+
+## 生成代码示例
+
+### 输入：proto 定义
+
+```protobuf
+// proto/user.proto
+message User {
+    string id = 1;
+    string username = 2;
+    string email = 3;
+    int32 age = 6;
+    Address address = 8;
+    UserRole role = 9;
+    bool is_active = 10;
+}
+
+enum UserRole {
+    USER_ROLE_UNSPECIFIED = 0;
+    USER_ROLE_USER = 1;
+    USER_ROLE_ADMIN = 2;
+    USER_ROLE_MODERATOR = 3;
 }
 ```
 
-### 3. 生成代码
+### 输出：Java
 
-```bash
-# 生成所有语言
-npm run generate:quicktype:all
+```java
+// gen/pojo-java/User.java
+public class User {
+    private Address address;
+    private int age;
+    private String email;
+    private String id;
+    private boolean isActive;
+    private String username;
+    private UserRole role;
 
-# 生成特定语言
-npm run generate:quicktype:go
-npm run generate:quicktype:java
-npm run generate:quicktype:swift
-npm run generate:quicktype:kotlin
+    // getter / setter ...
+}
 ```
 
-生成的代码在 `generated-quicktype/` 目录下。
-
-## 支持的语言
-
-| 语言 | 命令 |
-|------|------|
-| Go | `npm run generate:quicktype:go` |
-| Java | `npm run generate:quicktype:java` |
-| Swift | `npm run generate:quicktype:swift` |
-| Kotlin | `npm run generate:quicktype:kotlin` |
-| Rust | `npm run generate:quicktype --target=rust` |
-| C# | `npm run generate:quicktype --target=csharp` |
-| Python | `npm run generate:quicktype --target=python` |
-| Ruby | `npm run generate:quicktype --target=ruby` |
-| Dart | `npm run generate:quicktype --target=dart` |
-| TypeScript | `npm run generate:quicktype --target=typescript` |
-| JavaScript | `npm run generate:quicktype --target=javascript` |
-
-## 配置
-
-### Java 包名
-
-在 `scripts/generate-quicktype.ts` 中修改 `rendererOptions.package`：
+### 输出：TypeScript
 
 ```typescript
-const result = await quicktype({
-  inputData,
-  lang: targetLang,
-  rendererOptions: {
-    'just-types': 'true',
-    'package': 'com.example.model',  // 修改包名
-  },
-});
+// gen/pojo-typescript/User.ts
+export interface User {
+    address: Address;
+    age: number;
+    email: string;
+    id: string;
+    isActive: boolean;
+    username: string;
+    role: UserRole;
+}
 ```
-
-## 添加新类型
-
-1. 在 `src/types/` 目录下创建新的 `.ts` 文件
-2. 定义接口（使用 `export interface` 或 `export type`）
-3. 运行生成命令
-
-脚本会自动扫描所有接口，无需手动注册。
 
 ## 工具链
 
-- [quicktype-core](https://github.com/glideapps/quicktype) - 核心代码生成引擎
-- [quicktype-typescript-input](https://github.com/glideapps/quicktype) - TypeScript 输入支持
+| 工具 | 用途 |
+|------|------|
+| [protobufjs](https://github.com/protobufjs/protobuf.js) | 解析 `.proto` 文件 |
+| [quicktype-core](https://github.com/glideapps/quicktype) | JSON Schema → 多语言代码 |
+| [JSON Schema Draft-07](https://json-schema.org/) | 中间表示层 |
+| [tsx](https://github.com/privatenumber/tsx) | TypeScript 脚本执行 |

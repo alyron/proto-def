@@ -56,7 +56,7 @@ function parseProtoFile(file: string): { messages: MessageDef[]; enums: EnumDef[
         if (item instanceof protobuf.Type) {
           const fields: Record<string, { type: string; rule?: string }> = {};
           for (const [fName, f] of Object.entries(item.fields || {})) {
-            fields[fName] = { type: f.type, rule: f.rule };
+            fields[fName] = { type: f.type, rule: (f as any).rule };
           }
           messages.push({ name, fields });
         } else if (item instanceof protobuf.Enum) {
