@@ -13,22 +13,6 @@ interface SchemaConfig {
   file: string;
 }
 
-const schemas: SchemaConfig[] = [
-  { name: 'User', file: 'src/types/user.ts' },
-  { name: 'CreateUser', file: 'src/types/user.ts' },
-  { name: 'UpdateUser', file: 'src/types/user.ts' },
-  { name: 'Address', file: 'src/types/user.ts' },
-  { name: 'Product', file: 'src/types/product.ts' },
-  { name: 'CreateProduct', file: 'src/types/product.ts' },
-  { name: 'UpdateProduct', file: 'src/types/product.ts' },
-  { name: 'Dimensions', file: 'src/types/product.ts' },
-  { name: 'Order', file: 'src/types/order.ts' },
-  { name: 'CreateOrder', file: 'src/types/order.ts' },
-  { name: 'UpdateOrderStatus', file: 'src/types/order.ts' },
-  { name: 'OrderItem', file: 'src/types/order.ts' },
-  { name: 'ShippingAddress', file: 'src/types/order.ts' },
-];
-
 const targetLanguages = {
   'go': 'go',
   'java': 'java',
@@ -43,6 +27,35 @@ const targetLanguages = {
   'typescript': 'typescript',
   'javascript': 'javascript',
 };
+
+async function scanTypesDirectory(): Promise<SchemaConfig[]> {
+  const typesDir = path.join(rootDir, 'src/types');
+  const files = await fs.readdir(typesDir);
+  const schemas: SchemaConfig[] = [];
+
+  for (const file of files) {
+    if (!file.endsWith('.ts') || file === 'index.ts') {
+      continue;
+    }
+
+    const filePath = path.join(typesDir, file);
+    const content = await fs.readFile(filePath, 'utf-8');
+    const relativePath = path.relative(rootDir, filePath);
+
+    const interfaceRegex = /export\s+interface\s+(\w+)/g;
+    let match;
+    while ((match = interfaceRegex.exec(content)) !== null) {
+      schemas.push({ name: match[1], file: relativePath });
+    }
+
+    const typeRegex = /export\s+type\s+(\w+)\s*=/g;
+    while ((match = typeRegex.exec(content)) !== null) {
+      schemas.push({ name: match[1], file: relativePath });
+    }
+  }
+
+  return schemas;
+}
 
 async function generateFromTypeScript(
   typeName: string,
@@ -132,9 +145,17 @@ async function main(): Promise<void> {
   const outputDir = path.join(rootDir, 'generated-quicktype');
   await fs.ensureDir(outputDir);
 
+  const schemas = await scanTypesDirectory();
+
   console.log('Generating code from TypeScript interfaces...');
   console.log(`Target: ${target}`);
-  console.log(`Output: ${outputDir}\n`);
+  console.log(`Output: ${outputDir}`);
+  console.log(`Found ${schemas.length} types:\n`);
+
+  for (const schema of schemas) {
+    console.log(`  - ${schema.name} (${schema.file})`);
+  }
+  console.log('');
 
   for (const schema of schemas) {
     const tsFile = path.join(rootDir, schema.file);
